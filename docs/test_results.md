@@ -8,9 +8,9 @@
 |------|--------|--------|-------|-------|------|
 | End-to-end latency | < 2 s | p95 = 1.02 s | ✅ | Issaq | 2026-11-18 |
 | Broker restart | 0 lost readings at QoS 1 | | | Mashal | |
-| Azure outage | 0 lost readings | | | Collins | |
+| Azure outage | 0 lost readings | 0 missing, 0 duplicates (633 readings, 5.8-min outage, 360 rows buffered) | ✅ | Collins | Nov 30 |
 | Anomaly detection | ≥ 90 % of injected faults, low false alarms | 87 % live (98 % excl. water heater), 89–91 % offline, ≈ 2 false alarms / day | ⚠️ just below; water heater faults look like normal heating | Collins | Nov 18 |
-| Alert timing | < 10 s after threshold breach | | | Collins | |
+| Alert timing | < 10 s after threshold breach | p95 = 0.053 s, max 0.053 s (18 alerts, all 6 appliances) | ✅ | Collins | Nov 18 |
 
 ---
 
@@ -46,11 +46,31 @@
 
 ## 3. Azure outage
 
-**Method:** block access to Azure (disconnect network or use a wrong cluster URI) for ___ minutes, then restore. Compare readings sent with rows in `PowerRaw`.
+**Setup:** `ADX_ENABLED=true`, `GAP_FILL=false`, `DROP_RATE=0`, `MALFORMED_RATE=0` (so every `seq` is sent exactly once and any gap is a real loss).
+**Method:** `python tests/azure_outage_test.py`. The pipeline runs normally; the internet connection is turned off for ___ minutes
+(MQTT is local, so only Azure is cut) and then restored. The script watches `data/buffer_PowerRaw.jsonl` grow during the outage and
+empty after it, then queries `PowerRaw` (as `sp-grafana`, read-only) for missing and duplicate `seq` per device over the whole window.
 
-| Outage length | Readings during outage | Rows in ADX after recovery | Missing |
-|---------------|------------------------|-----------------------------|---------|
-| | | | |
+| Outage length | Rows buffered on disk (peak) | Buffer emptied after | Missing `seq` in ADX | Duplicate `seq` in ADX |
+|---|---|---|---|---|
+| 5.8 min (347 s) | 360 | < 10 s | 0 | 0 |
+
+Window checked: 18:19:24 – 18:28:11 UTC (about 2 min before the outage, the outage itself, and 1 min after).
+
+| Device | Expected | In ADX | Missing | Duplicates |
+|---|---|---|---|---|
+| air_conditioner | 106 | 106 | 0 | 0 |
+| microwave | 105 | 105 | 0 | 0 |
+| refrigerator | 105 | 105 | 0 | 0 |
+| television | 105 | 105 | 0 | 0 |
+| washing_machine | 106 | 106 | 0 | 0 |
+| water_heater | 106 | 106 | 0 | 0 |
+
+**Result:** PASS. During the outage the processor kept receiving readings over local MQTT and saved them to
+`data/buffer_PowerRaw.jsonl` (peak 360 rows). When the internet came back, it sent the backlog oldest first
+and deleted the buffer file. Every `seq` from every device is in `PowerRaw` exactly once.
+**Notes:** Outage made by turning Wi-Fi off. The broker, simulator and processor run locally, so only Azure was
+cut. Run with `GAP_FILL=false`, `DROP_RATE=0` and `MALFORMED_RATE=0`, so any gap would have been a real loss.
 
 **Notes:**
 

@@ -48,12 +48,16 @@ Template:
 **Decision:** `Power1m` and `EnergyHourly` materialized views instead of computing in Python. `EnergyHourly` stores the hour's average watts (`avg_w`) and reading count (`samples`); kWh is `avg_w / 1000` per hour, computed in the dashboard queries.
 **Consequences:** Less processor code; roll-ups stay correct even if the processor restarts. Raw readings expire after 30 days while the views keep a year, and dashboards read the small views instead of scanning raw data. An hour that is still in progress counts as a full hour, so today's energy reads slightly high until each hour ends.
 
-## D-06: Isolation Forest for anomaly detection
-**Date:** · **Decided by:** Collins
-**Context:** Detect unusual appliance behaviour without labelled training data.
-**Decision:** One Isolation Forest per appliance on features (power, 1-min rolling mean, rolling range, hour of day); alert after 6 consecutive anomalous readings (30 s).
-**Alternatives:** Fixed thresholds only: miss subtle faults. Autoencoder / LSTM: more data and tuning than the timeline allows.
-**Consequences:** Needs a "normal" training week (generated with `SPEED=120`); `contamination` and the consecutive count trade recall against false alarms.
+## D-06: Isolation Forest + learned envelope for anomaly detection
+**Date:** Nov 18, 2026 · **Decided by:** Collins
+**Context:** Detect unusual appliance behaviour without labelled fault data. "Normal" differs per appliance (150 W is normal for a fridge, alarming for a TV).
+**Decision:** One model per appliance, trained on 7 days of normal simulated data (`anomaly/generate.py`, no faults):
+- **Isolation Forest** (200 trees, `contamination=0.001`) on 7 features: power, 1-min rolling mean, 1-min rolling range, hour (UTC), minutes continuously ON, share of the last 30 min ON, rest before switching ON.
+- **Learned envelope:** the normal maximum of power / 1-min mean / ON duration / ON share and the normal minimum rest; anything more than 10 % outside is anomalous. Added because Isolation Forest cannot extrapolate: a reading above everything in training (AC at 2400 W) scores as normal.
+- Alert after **12 anomalous readings in a row** (1 min), which filters single odd readings.
+- **Settling-only hold-off, 60 min:** after an alert, anomalies with no sign of a new fault (nothing above the normal power or ON-duration envelope) are treated as the cycle settling back into rhythm and don't alert. Too much power or running too long still alerts at once.
+**Alternatives:** Fixed thresholds only: need a hand-picked limit per appliance and fault, miss faults that draw normal power (stuck fridge); they still run alongside as a second layer. Supervised classifier: needs labelled examples of every fault, which real homes don't have. Autoencoder / LSTM: more data and tuning than the timeline allowed. A blanket 30-min hold-off on all anomalies: tried first, silenced new faults soon after the previous one (live recall 67 %).
+**Consequences:** 87 % recall on the live run (98 % without the water heater), ≈ 2 false alarms/day; see `docs/test_results.md` §4. Water-heater "stuck on" faults of 5–20 min look like a normal heating cycle and can't be told apart. Models must be trained before the processor starts (it loads them at startup); ~1.4 ms per reading.
 
 ## D-07: Host ADX and the app registrations in a personal Azure tenant
 **Date:** Nov 16, 2026 · **Decided by:** Issaq · **Instructor informed:** ☐
