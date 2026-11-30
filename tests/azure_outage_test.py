@@ -46,6 +46,7 @@ def load_env(path):
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
+                v = v.split(" #", 1)[0].split("\t#", 1)[0]      # inline comment, like Docker
                 env[k.strip()] = v.strip().strip('"').strip("'")   # last value wins, like Docker
     return env
 
@@ -136,15 +137,16 @@ def check_adx(t_from, t_to):
 PowerRaw
 | where ts between (datetime({t_from:%Y-%m-%dT%H:%M:%SZ}) .. datetime({t_to:%Y-%m-%dT%H:%M:%SZ}))
 | summarize n = count() by device_id, appliance, seq
-| summarize rows = sum(n), unique_seq = count(), duplicates = sum(n - 1),
+| summarize total_rows = sum(n), unique_seq = count(), dup_seq = sum(n - 1),
             first_seq = min(seq), last_seq = max(seq) by device_id, appliance
-| extend expected = last_seq - first_seq + 1, missing = last_seq - first_seq + 1 - unique_seq
+| extend expected_seq = last_seq - first_seq + 1
+| extend missing_seq = expected_seq - unique_seq
 | order by appliance asc
 """
     print(f"Querying PowerRaw {t_from:%H:%M:%S} – {t_to:%H:%M:%S} UTC ...")
     table = kusto_client(env).execute(db, query).primary_results[0]
     devices = [dict(zip([c.column_name for c in table.columns], row)) for row in table.rows]
-    ok = bool(devices) and all(d["missing"] == 0 for d in devices)   # target: zero lost
+    ok = bool(devices) and all(d["missing_seq"] == 0 for d in devices)   # target: zero lost
     return {"devices": devices, "ok": ok, "from": t_from, "to": t_to}
 
 
@@ -153,13 +155,13 @@ def summarize(result, outage, peak, drained, drain_s, markdown):
     print()
     print(f"{'appliance':<17} {'first':>7} {'last':>7} {'expected':>9} {'in ADX':>7} {'missing':>8} {'dup':>5}")
     for d in devs:
-        print(f"{d['appliance']:<17} {d['first_seq']:>7} {d['last_seq']:>7} {d['expected']:>9} "
-              f"{d['unique_seq']:>7} {d['missing']:>8} {d['duplicates']:>5}")
+        print(f"{d['appliance']:<17} {d['first_seq']:>7} {d['last_seq']:>7} {d['expected_seq']:>9} "
+              f"{d['unique_seq']:>7} {d['missing_seq']:>8} {d['dup_seq']:>5}")
     if not devs:
         print("No rows found in PowerRaw for this window. Is ADX_ENABLED=true and the processor running?")
-    total_missing = sum(d["missing"] for d in devs)
-    total_dup = sum(d["duplicates"] for d in devs)
-    total = sum(d["expected"] for d in devs)
+    total_missing = sum(d["missing_seq"] for d in devs)
+    total_dup = sum(d["dup_seq"] for d in devs)
+    total = sum(d["expected_seq"] for d in devs)
     print(f"\nTotal: {total} readings expected, {total_missing} missing, {total_dup} duplicates")
     if outage is not None:
         print(f"Outage {outage.total_seconds():.0f}s, peak buffer {peak} rows, "
@@ -180,7 +182,7 @@ def summarize(result, outage, peak, drained, drain_s, markdown):
         print("| Device | Expected | In ADX | Missing | Duplicates |")
         print("|---|---|---|---|---|")
         for d in devs:
-            print(f"| {d['appliance']} | {d['expected']} | {d['unique_seq']} | {d['missing']} | {d['duplicates']} |")
+            print(f"| {d['appliance']} | {d['expected_seq']} | {d['unique_seq']} | {d['missing_seq']} | {d['dup_seq']} |")
 
 
 def parse_time(s):
