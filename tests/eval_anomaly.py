@@ -121,14 +121,14 @@ def report(table, markdown=False):
 
 def load(readings_path, faults_path, alerts_path=None, model_dir=MODEL_DIR):
     readings = pd.read_json(readings_path, lines=True)
-    readings["ts"] = pd.to_datetime(readings["ts"], utc=True)
+    readings["ts"] = pd.to_datetime(readings["ts"], utc=True, format="ISO8601")
     faults = pd.read_csv(faults_path)
     faults["ticks"] = faults["ticks"].astype("int64")      # also when the file has no faults
-    faults["start_ts"] = pd.to_datetime(faults["start_ts"], utc=True)
+    faults["start_ts"] = pd.to_datetime(faults["start_ts"], utc=True, format="ISO8601")
     if alerts_path:
         alerts = pd.read_json(alerts_path, lines=True)
         alerts = alerts[alerts["type"] == "anomaly"][["ts", "appliance"]]
-        alerts["ts"] = pd.to_datetime(alerts["ts"], utc=True)
+        alerts["ts"] = pd.to_datetime(alerts["ts"], utc=True, format="ISO8601")
     else:
         alerts = replay_alerts(readings, load_models(model_dir))
     return readings, faults, alerts

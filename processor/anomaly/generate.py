@@ -51,7 +51,7 @@ def generate(days, fault_rate, start, out, faults_out=None):
             for seq in range(1, ticks + 1):
                 ts = start + INTERVAL * (seq - 1)
                 if fault_rate and p.fault is None and random.random() < fault_rate:
-                    n = random.randint(60, 360)    # same range as simulator.py
+                    n = random.randint(*p.fault_ticks)   # per-appliance range, same as simulator.py
                     p.start_fault(n)
                     current = {"start_ts": ts.isoformat(), "appliance": p.appliance,
                                "fault": p.fault, "ticks": n, "visible_ticks": 0}
