@@ -6,7 +6,7 @@
 
 | Test | Target | Result | Pass? | Owner | Date |
 |------|--------|--------|-------|-------|------|
-| End-to-end latency | < 2 s | p95 = 1.02 s | ✅ | Issaq | 2026-11-18 |
+| End-to-end latency | < 2 s | p50 = 0.68 s, p95 = 1.39 s (30 min, 3,864 readings) | ✅ | Issaq | 2026-11-30 |
 | Broker restart | 0 lost readings at QoS 1 | | | Mashal | |
 | Azure outage | 0 lost readings | 0 missing, 0 duplicates (633 readings, 5.8-min outage, 360 rows buffered) | ✅ | Collins | Nov 30 |
 | Anomaly detection | ≥ 90 % of injected faults, low false alarms | **98 %** live (live detector sent the same 174 alerts as the replay), ≈ 2 false alarms / day, after making water-heater faults realistic (45–90 min). Before: 87 % (water heater 25 %) | ✅ | Collins | Nov 30 |
@@ -21,12 +21,19 @@
 
 | Metric | Value |
 |--------|-------|
-| p50 | |
-| p95 | |
-| max | |
-| Readings measured | |
+| p50 | 0.68 s |
+| p95 | 1.39 s |
+| max | 193 s (outlier, see notes) |
+| Readings measured | 3,864 |
+
+Measured on 2026-11-30, 30-minute window ending 22:19 UTC. An earlier 5-minute check on 2026-11-18 (dashboard tile) gave p95 = 1.02 s.
 
 **Notes:**
+- **Pass:** p95 = 1.39 s is under the 2 s target; half of all readings arrive in under 0.7 s.
+- **What is measured:** device → ADX storage (`ingestion_time()` set by ADX minus `ts` set by the simulator). On screen Grafana adds up to its 10 s refresh interval, so this is the ingestion latency, not the time until a value is redrawn.
+- **Resolution:** `ts` has whole-second resolution, so individual values are accurate to about ±1 s.
+- **Outliers:** the minimum was −326,308 s (≈ −3.8 days): rows with a timestamp in the future, which only a simulator in fast-forward mode (`SPEED` > 1) produces. The maximum (193 s) comes from readings delivered late, e.g. the simulator's outbox flushing its backlog after a broker outage earlier that day. All team members write to the same ADX database, so other members' test runs are included; the reading count (3,864) is higher than one simulator produces in 30 min (≈ 2,160). Percentiles are robust to these few rows, so p50/p95 are reported as the result.
+- **For a cleaner re-run:** make sure only one simulator is running with `SPEED=1`, no outage backlog, then repeat the query.
 
 ## 2. Broker restart
 
