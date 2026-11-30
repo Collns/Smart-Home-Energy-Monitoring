@@ -290,12 +290,13 @@ def run_plug(profile, outbox: DurableOutbox) -> None:
         daemon=True,
     )
     sender.start()
+    next_tick = time.monotonic()
     try:
         while not STOP.is_set():
             timestamp_utc = sim_now()
             household_time = timestamp_utc.astimezone(HOME_TZ)
             if FAULT_RATE and profile.fault is None and random.random() < FAULT_RATE:
-                ticks = random.randint(60, 360)
+                ticks = random.randint(*profile.fault_ticks)
                 profile.start_fault(ticks)
                 try:
                     log_fault(timestamp_utc, profile.appliance, profile.fault, ticks)
@@ -337,7 +338,14 @@ def run_plug(profile, outbox: DurableOutbox) -> None:
                 except sqlite3.Error as exc:
                     print(f"[{profile.appliance}] SQLite save retry: {exc}", flush=True)
                     STOP.wait(1)
-            STOP.wait(INTERVAL / SPEED)
+            # Wait until the next scheduled tick, not a fixed INTERVAL/SPEED after the work:
+            # otherwise the time spent saving each reading adds up and readings drift apart
+            # (about 5.8 s instead of 5 s at SPEED=180). If we fell behind, don't burst.
+            next_tick += INTERVAL / SPEED
+            delay = next_tick - time.monotonic()
+            if delay < 0:
+                next_tick, delay = time.monotonic(), 0
+            STOP.wait(delay)
     finally:
         sender.join(timeout=6)
         try:

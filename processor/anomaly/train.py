@@ -21,7 +21,7 @@ MODEL_DIR = os.path.join(os.path.dirname(__file__), "models")
 
 def main(path, model_dir=MODEL_DIR, contamination=0.001, margin=MARGIN):
     df = pd.read_json(path, lines=True) if path.endswith(".jsonl") else pd.read_csv(path)
-    df["ts"] = pd.to_datetime(df["ts"], utc=True)
+    df["ts"] = pd.to_datetime(df["ts"], utc=True, format="ISO8601")
     if "filled" in df:                       # train on real readings only
         df = df[df["filled"] != True]  # noqa: E712
     os.makedirs(model_dir, exist_ok=True)

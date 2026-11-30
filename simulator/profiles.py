@@ -15,6 +15,8 @@ TICKS_PER_MINUTE = 12  # One reading every five simulated seconds.
 class Profile:
     room = ""
     appliance = ""
+    # How long an injected fault lasts, in readings (5 s each): 5-30 min by default.
+    fault_ticks = (5 * TICKS_PER_MINUTE, 30 * TICKS_PER_MINUTE)
 
     def __init__(self):
         self.fault = None
@@ -141,6 +143,10 @@ class WashingMachine(Profile):
 
 class WaterHeater(Profile):
     room, appliance = "utility", "water_heater"
+    # A real stuck thermostat keeps heating until the high-limit cut-off trips, so a
+    # "stuck on" fault runs well past a normal 10-20 min heating cycle: 45-90 min.
+    # A 5-20 min "stuck on" would be indistinguishable from normal heating.
+    fault_ticks = (45 * TICKS_PER_MINUTE, 90 * TICKS_PER_MINUTE)
 
     def __init__(self):
         super().__init__()

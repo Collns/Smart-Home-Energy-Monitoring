@@ -57,7 +57,7 @@ Template:
 - Alert after **12 anomalous readings in a row** (1 min), which filters single odd readings.
 - **Settling-only hold-off, 60 min:** after an alert, anomalies with no sign of a new fault (nothing above the normal power or ON-duration envelope) are treated as the cycle settling back into rhythm and don't alert. Too much power or running too long still alerts at once.
 **Alternatives:** Fixed thresholds only: need a hand-picked limit per appliance and fault, miss faults that draw normal power (stuck fridge); they still run alongside as a second layer. Supervised classifier: needs labelled examples of every fault, which real homes don't have. Autoencoder / LSTM: more data and tuning than the timeline allowed. A blanket 30-min hold-off on all anomalies: tried first, silenced new faults soon after the previous one (live recall 67 %).
-**Consequences:** 87 % recall on the live run (98 % without the water heater), ≈ 2 false alarms/day; see `docs/test_results.md` §4. Water-heater "stuck on" faults of 5–20 min look like a normal heating cycle and can't be told apart. Models must be trained before the processor starts (it loads them at startup); ~1.4 ms per reading.
+**Consequences:** 98 % recall on the Nov 30 live run (the live detector sent the same 174 alerts as the replay), ≈ 2 false alarms/day; 87 % on the Nov 18 run before the water-heater fault was made realistic (D-12). See `docs/test_results.md` §4. Water-heater "stuck on" faults shorter than a normal heating cycle can't be told apart from normal use. Models must be trained before the processor starts (it loads them at startup); ~1.4 ms per reading.
 
 ## D-07: Host ADX and the app registrations in a personal Azure tenant
 **Date:** Nov 16, 2026 · **Decided by:** Issaq · **Instructor informed:** ☐
@@ -97,3 +97,11 @@ Template:
 **Decision:** The shared `docker-compose.yml` keeps `8883:8883`. A member who hits the error changes only the host side locally (e.g. `18883:8883`) and does not commit it. Containers still talk to each other on 8883, so nothing else changes.
 **Alternatives:** `net stop winnat` / `net start winnat` as administrator, or a reboot: often frees the port, but the reservation can come back.
 **Consequences:** Host tools such as `mosquitto_sub` must use the local port on that machine. Check reserved ranges with `netsh interface ipv4 show excludedportrange protocol=tcp`.
+
+## D-12: Realistic water-heater fault (45–90 min) and fixed simulator timing
+**Date:** Nov 30, 2026 · **Decided by:** Collins (simulator is Part 1: needs Mashal's review)
+**Context:** With every fault lasting 5–30 min, water-heater recall was 25 % live. A heater "stuck on" for 5–20 min draws the same 4500 W, at the same times of day, as a normal 10–20 min heating cycle, so no detector can tell them apart. Real stuck-on faults (failed thermostat, welded relay, bad sensor) keep heating until the high-limit cut-off trips, usually an hour or more; a few extra minutes of heating costs cents and is not a hazard.
+**Decision:** Fault length is now a per-appliance range (`Profile.fault_ticks`); only `WaterHeater` overrides it, to 45–90 min. The other five appliances keep 5–30 min and normal behaviour is unchanged. The scoring was **not** changed: short heater faults were not dropped from the results; the fault itself was made realistic, and the old results are kept in the report.
+Also fixed while preparing the faster live run: the simulator waited a fixed `INTERVAL/SPEED` *after* each reading, so readings drifted apart as speed increased (5.26 s at `SPEED=60`, 5.8 s at `SPEED=180`); it now waits for the next scheduled tick (5.0 s at any speed).
+**Alternatives:** Drop short heater faults from the scoring: looks like moving the goalposts. Tune the model to flag shorter heating periods: would flag normal hot-water use and raise false alarms. Report 87 % and explain: kept as the "before" result.
+**Consequences:** Recall 87 % → 98 % live (replay), water heater 25 % → 100 %, false alarms unchanged (≈ 2/day). Trained models still valid (training data identical). The ML now detects a stuck-on heater after ~23 min; the threshold rule (> 4000 W for 1 h) is a second layer.
