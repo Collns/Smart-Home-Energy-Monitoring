@@ -557,13 +557,15 @@
                 "value": [
                   {
                     "options": {
-                      "Critical": {
+                      "critical": {
                         "color": "dark-red",
-                        "index": 0
+                        "index": 0,
+                        "text": "Critical"
                       },
-                      "Warning": {
+                      "warning": {
                         "color": "dark-orange",
-                        "index": 1
+                        "index": 1,
+                        "text": "Warning"
                       }
                     },
                     "type": "value"
@@ -577,6 +579,13 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byType",
+              "options": "number"
+            },
+            "properties": []
           }
         ]
       },
@@ -856,6 +865,6 @@
   "timezone": "browser",
   "title": "SmartHomeEnergy",
   "uid": "dg4lwfdt2sxs0e",
-  "version": 16,
+  "version": 2,
   "weekStart": ""
 }
