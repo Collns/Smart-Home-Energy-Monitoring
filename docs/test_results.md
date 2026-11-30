@@ -10,7 +10,7 @@
 | Broker restart | 0 lost readings at QoS 1 | | | Mashal | |
 | Azure outage | 0 lost readings | | | Collins | |
 | Anomaly detection | ≥ 90 % of injected faults, low false alarms | 87 % live (98 % excl. water heater), 89–91 % offline, ≈ 2 false alarms / day | ⚠️ just below; water heater faults look like normal heating | Collins | Nov 18 |
-| Alert timing | < 10 s after threshold breach | | | Collins | |
+| Alert timing | < 10 s after threshold breach | p95 = 0.053 s, max 0.053 s (18 alerts, all 6 appliances) | ✅ | Collins | Nov 18 |
 
 ---
 
@@ -46,11 +46,14 @@
 
 ## 3. Azure outage
 
-**Method:** block access to Azure (disconnect network or use a wrong cluster URI) for ___ minutes, then restore. Compare readings sent with rows in `PowerRaw`.
+**Setup:** `ADX_ENABLED=true`, `GAP_FILL=false`, `DROP_RATE=0`, `MALFORMED_RATE=0` (so every `seq` is sent exactly once and any gap is a real loss).
+**Method:** `python tests/azure_outage_test.py`. The pipeline runs normally; the internet connection is turned off for ___ minutes
+(MQTT is local, so only Azure is cut) and then restored. The script watches `data/buffer_PowerRaw.jsonl` grow during the outage and
+empty after it, then queries `PowerRaw` (as `sp-grafana`, read-only) for missing and duplicate `seq` per device over the whole window.
 
-| Outage length | Readings during outage | Rows in ADX after recovery | Missing |
-|---------------|------------------------|-----------------------------|---------|
-| | | | |
+| Outage length | Rows buffered on disk (peak) | Buffer emptied after | Missing `seq` in ADX | Duplicate `seq` in ADX |
+|---------------|------------------------------|----------------------|----------------------|------------------------|
+| | | | | |
 
 **Notes:**
 

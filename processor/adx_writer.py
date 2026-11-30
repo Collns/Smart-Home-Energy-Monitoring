@@ -50,16 +50,20 @@ class AdxWriter:
     def _flush_loop(self):
         while True:
             time.sleep(FLUSH_S)
-            for table in MAPPINGS:
-                with self.lock:
-                    rows, self.pending[table] = self.pending[table], []
-                rows = self._read_buffer(table) + rows
-                if not rows:
-                    continue
-                if self.client and self._ingest(table, rows):
-                    self._clear_buffer(table)
-                else:
-                    self._write_buffer(table, rows)
+            self.flush()
+
+    def flush(self):
+        """Send new rows plus any backlog, oldest first; on failure keep them all on disk."""
+        for table in MAPPINGS:
+            with self.lock:
+                rows, self.pending[table] = self.pending[table], []
+            rows = self._read_buffer(table) + rows
+            if not rows:
+                continue
+            if self.client and self._ingest(table, rows):
+                self._clear_buffer(table)
+            else:
+                self._write_buffer(table, rows)
 
     def _ingest(self, table, rows) -> bool:
         from azure.kusto.data.data_format import DataFormat
