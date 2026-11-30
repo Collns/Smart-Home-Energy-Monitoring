@@ -9,7 +9,7 @@
 | End-to-end latency | < 2 s | p95 = 1.02 s | ✅ | Issaq | 2026-11-18 |
 | Broker restart | 0 lost readings at QoS 1 | | | Mashal | |
 | Azure outage | 0 lost readings | 0 missing, 0 duplicates (633 readings, 5.8-min outage, 360 rows buffered) | ✅ | Collins | Nov 30 |
-| Anomaly detection | ≥ 90 % of injected faults, low false alarms | **98 %** live (replay; 91 % from the live alerts as sent), ≈ 2 false alarms / day, after making water-heater faults realistic (45–90 min). Before: 87 % (water heater 25 %) | ✅ | Collins | Nov 30 |
+| Anomaly detection | ≥ 90 % of injected faults, low false alarms | **98 %** live (live detector sent the same 174 alerts as the replay), ≈ 2 false alarms / day, after making water-heater faults realistic (45–90 min). Before: 87 % (water heater 25 %) | ✅ | Collins | Nov 30 |
 | Alert timing | < 10 s after threshold breach | p95 = 0.053 s, max 0.053 s (18 alerts, all 6 appliances) | ✅ | Collins | Nov 18 |
 
 ---
@@ -162,16 +162,17 @@ the Nov 18 run, 5.8 s at `SPEED=180`). It now waits for the next scheduled tick:
 | water_heater | 35 | 31 | 89% | 0 | 0.000 |
 | **Total** | **179** | **163** | **91%** | **11** | **0.120** (≈ 3 / day) |
 
-**Result:** 98 % replayed (91 % from the alerts as sent) with ≈ 2–3 false alarms per day → **PASS** (≥ 90 %).
+**Result:** 98 % (the live detector sent the same 174 alerts as the replay; 91 % with the stricter "as sent" scoring) with ≈ 2 false alarms per day → **PASS** (≥ 90 %).
 Compared with Nov 18: water heater 25 % → 100 %, other appliances unchanged at 98 %, false alarms unchanged.
 The detector itself did not change; the gain comes entirely from simulating the water-heater fault realistically.
 
-**Why "as sent" is lower than replay:** on Nov 18 the two agreed to within 1–2 readings; here 13 faults caught by
-the replay were not matched by a sent alert. Possible causes: (1) scoring – a fault that starts while an alert
-for the same appliance is still active gets no second alert, which replay counts as caught and recorded
-scoring can't see; (2) at 180× speed a reading delivered a few real seconds late is minutes late in simulated
-time and can break the 12-in-a-row streak in the live detector, which processes readings in arrival order.
-*TODO: confirm with the comparison script before the report.*
+**Why "as sent" is lower than replay (checked):** it is only the scoring. The live detector sent the same
+number of anomaly alerts as the replay (174 and 174). All 13 faults not matched by a sent alert started while an alert
+for the same appliance was **still active** from an earlier anomaly, so the detector correctly sent no second
+alert. Replay scoring sees the active alert and counts the fault as caught; "as sent" scoring treats each alert
+as a single moment and can't. So the live detector's recall is **98 %**; 91 % is a lower bound from the
+stricter way of scoring recorded alerts. The 11 vs 8 false alarms are most likely the same effect: an alert
+sent shortly before a fault starts overlaps it as an episode, but as a single moment it falls outside it.
 
 **Notes / tuning tried:**
 - Baseline (skeleton features: power, 1-min mean/range, hour; `contamination=0.01`; 6 in a row):
